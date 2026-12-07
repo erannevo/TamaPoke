@@ -23,8 +23,8 @@ void sfxPlay(uint8_t) {}
 #include "moves.h"
 #include <cstdio>
 #include <cstring>
-#include "../../../bidi.h"
-#include "../../../uifont_he.h"
+#include "bidi.h"
+#include "uifont_he.h"
 
 // Every character is printable ASCII or one uifont_he.h draws.
 static bool drawable(const char *v) {

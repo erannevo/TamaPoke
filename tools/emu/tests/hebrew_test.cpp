@@ -17,13 +17,13 @@ int FakeSerial::available() { return 0; }
 String FakeSerial::readStringUntil(char) { return String(""); }
 void sfxPlay(uint8_t) {}
 #endif
-#include "../../../bidi.h"
-#include "../../../uifont_he.h"
-#include "../../../names.h"
-#include "../../../battle.h"
-#include "../../../types.h"
-#include "../../../trainers.h"
-#include "../../../avatars.h"
+#include "bidi.h"
+#include "uifont_he.h"
+#include "names.h"
+#include "battle.h"
+#include "types.h"
+#include "trainers.h"
+#include "avatars.h"
 #include <cstdio>
 #include <cstring>
 #include <string>
