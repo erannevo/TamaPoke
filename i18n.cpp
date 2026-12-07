@@ -419,6 +419,8 @@ const char *medalName(int i)  { return MED_NAME[gLang][i]; }
 const char *medalLabel(int i) { return MED_LBL[gLang][i]; }
 const char *medalDesc(int i)  { return MED_DSC[gLang][i]; }
 
+bool uiLangIsHebrew() { return gLang == LANG_HE; }
+
 const char *regionLabel(const char *englishName) {
   struct Pair { const char *en, *he; };
   static const Pair HE_REGIONS[] = {

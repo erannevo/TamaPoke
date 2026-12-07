@@ -1,7 +1,9 @@
 #pragma once
 #include <stdint.h>
 #include "dex.h"
-#include "i18n.h"
+
+// i18n.cpp; declared here alone for the same reason as regionLabel in pet.h
+bool uiLangIsHebrew();
 
 // Type effectiveness helpers. The chart itself (TYPE_FX) and the PkType enum
 // are generated into dex.h by tools/gen_dex.py from tools/dex_types.py.
@@ -46,7 +48,7 @@ static inline const char *typeName(uint8_t t) {
     "דרקון", "אופל", "פלדה", "פיה",
   };
   if (t >= TYPE_COUNT) return "?";
-  return gLang == LANG_HE ? HE[t] : N[t];
+  return uiLangIsHebrew() ? HE[t] : N[t];
 }
 
 // One colour per type, for the chips on move rows and the battle grid. The move

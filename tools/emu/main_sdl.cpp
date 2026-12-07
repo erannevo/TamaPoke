@@ -5,6 +5,7 @@
 #include "Arduino_GFX_Library.h"
 #include "Preferences.h"
 #include "pet.h"
+#include "i18n.h"
 #include "party.h"
 #include "battle.h"
 #include "audio.h"

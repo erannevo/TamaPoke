@@ -9,7 +9,10 @@
 #include "music_ids.h"
 #include "steps.h"
 #include "items.h"
-#include "i18n.h"
+
+// i18n.h, declared here alone: pulling the whole header in would put T() in
+// scope for every pet.h user, and lossy_test has a T of its own.
+const char *regionLabel(const char *englishName);
 
 // 1 tick = 1 minuto de juego. Baja este valor para probar mas rapido
 // (p. ej. 5000UL = las estadisticas caen 12x mas rapido).

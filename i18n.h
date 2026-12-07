@@ -207,6 +207,7 @@ const char *medalDesc(int i);  // descripcion larga de medalla
 // Region name (REGIONS / TRAINER_SETS spell them in English) in the active
 // language; unknown names come back unchanged.
 const char *regionLabel(const char *englishName);
+bool uiLangIsHebrew();        // for headers that must not include this one (types.h)
 
 void loadLang();             // lee el idioma de NVS (llamar en setup)
 void setLang(Lang l);        // cambia y persiste el idioma
