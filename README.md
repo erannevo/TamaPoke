@@ -948,8 +948,8 @@ order (Latin words and numbers keep their own order), and `uifont_he.h`
 (`tools/gen_font_he.py`, from `tools/fonts/Fredoka.ttf`) adds the Hebrew letters
 and ♀/♂ to every UI font size, plus a small size for the labels the 5x7 font
 draws in the other languages. Species, item, move and region names have Hebrew
-spellings too (`tools/dex_names_he.py`, `tools/dex_move_names_he.py`, `names.h`);
-trainer names stay in English.
+spellings too (`tools/dex_names_he.py`, `tools/dex_move_names_he.py`, `names.h`),
+as do types, gym leaders, gym towns and avatars (`tools/trainer_names_he.py`).
 
 ## Backgrounds: biome + real time
 

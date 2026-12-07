@@ -21,6 +21,9 @@ void sfxPlay(uint8_t) {}
 #include "../../../uifont_he.h"
 #include "../../../names.h"
 #include "../../../battle.h"
+#include "../../../types.h"
+#include "../../../trainers.h"
+#include "../../../avatars.h"
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -89,12 +92,36 @@ int main() {
   ck(undrawable == 0, "every region has a drawable Hebrew name");
   ck(UIF_MICRO_EXT.count == sizeof(UIF_EXT_CP) / sizeof(UIF_EXT_CP[0]), "the micro size has every extra glyph");
 
+  undrawable = 0;
+  for (int t = 0; t < TYPE_COUNT; t++)
+    if (!hasHebrew(typeName(t)) || !drawable(typeName(t))) { printf("  type %d: %s\n", t, typeName(t)); undrawable++; }
+  ck(undrawable == 0, "every type has a drawable Hebrew name");
+  undrawable = 0;
+  int labels = 0;
+  auto checkLabel = [&](const char *en) {
+    const char *he = trainerLabel(en);
+    labels++;
+    if (he == en || !hasHebrew(he) || !drawable(he)) { printf("  label %s -> %s\n", en, he); undrawable++; }
+  };
+  for (int r = 0; r < GYM_REGIONS; r++)
+    for (int i = 0; i < TRAINER_COUNT; i++) {
+      checkLabel(TRAINER_SETS[r].list[i].name);
+      checkLabel(TRAINER_SETS[r].list[i].place);
+    }
+  for (int a = 0; a < AVATAR_COUNT; a++) checkLabel(AVATARS[a].name);
+  ck(labels > 0 && undrawable == 0, "every trainer, gym town and avatar has a drawable Hebrew name");
+  for (int i = 1; i < TRAINER_LABEL_HE_COUNT; i++)
+    if (strcmp(TRAINER_LABEL_HE[i - 1].en, TRAINER_LABEL_HE[i].en) >= 0) undrawable++;
+  ck(undrawable == 0, "the trainer label table is sorted for the binary search");
+  ck(!strcmp(levelPrefix(), "רמה ") && !strcmp(batteryLabel(false), "סוללה"), "level and battery tags are Hebrew");
+
   // names.h
   ck(!strcmp(dexName(DEX_TBL[25]), "פיקאצ'ו"), "dexName() is Hebrew in LANG_HE");
   ck(!strcmp(itemName(ITEM_TBL[1]), "פוקדור"), "itemName() is Hebrew in LANG_HE");
   setLang(LANG_EN);
   ck(!strcmp(dexName(DEX_TBL[25]), DEX_TBL[25].name), "dexName() is English in LANG_EN");
   ck(!strcmp(regionLabel("KANTO"), "KANTO"), "regionLabel() is unchanged in LANG_EN");
+  ck(!strcmp(trainerLabel("BROCK"), "BROCK") && !strcmp(typeName(T_FIRE), "FIRE") && !strcmp(levelPrefix(), "Lv."), "trainer, type and level labels are unchanged in LANG_EN");
   setLang(LANG_HE);
   char buf[6];
   copyName(buf, sizeof buf, "פיקאצ'ו");     // 2-byte letters: 4 bytes + NUL fit, a 3rd letter would not

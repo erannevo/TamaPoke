@@ -2429,9 +2429,9 @@ void renderMonSheet(const PartyMon &m, bool fromBox) {
   const DexEntry &d = DEX_TBL[m.dex];
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
-  char head[36];
-  snprintf(head, sizeof(head), "%s%s Lv.%u", m.shiny ? "*" : "",
-           m.nick[0] ? m.nick : dexName(d), (unsigned)m.level);
+  char head[48];  // UTF-8: a Hebrew name is two bytes a letter
+  snprintf(head, sizeof(head), "%s%s %s%u", m.shiny ? "*" : "",
+           m.nick[0] ? m.nick : dexName(d), levelPrefix(), (unsigned)m.level);
   gfx->setTextColor(d.accent);
   gfx->setTextSize(2);
   gfx->setCursor(CX - (int)strlen(head) * 6, 40);
@@ -6005,8 +6005,9 @@ static void renderClockTime() {
   gfx->fillRoundRect(133, 310, 200, 48, 14, UI_BAR_OK);
   gfx->setTextColor(UI_BG_DAY);
   gfx->setTextSize(3);
-  gfx->setCursor(CX - 18, 322);
-  gfx->print("OK");
+  const char *ok = LANG_IS_RTL(gLang) ? "אישור" : "OK";
+  gfx->setCursor(CX - (int)strlen(ok) * 9, 322);
+  gfx->print(ok);
 }
 
 // A stepper row: label, a level bar, and -/+ at the two ends. Volume and
@@ -6292,7 +6293,7 @@ void renderClock() {
     int pc = (clockPage == 0) ? batPercent() : -1;
     if (clockPage == 0 && pc >= 0)
       snprintf(sub, sizeof(sub), "%u/%u  %s %d%%", (unsigned)(clockPage + 1),
-               (unsigned)CLOCK_PAGES, batCharging() ? "CHG" : "BAT", pc);
+               (unsigned)CLOCK_PAGES, batteryLabel(batCharging()), pc);
     else
       snprintf(sub, sizeof(sub), "%u/%u", (unsigned)(clockPage + 1),
                (unsigned)CLOCK_PAGES);
@@ -6646,11 +6647,16 @@ void renderCardStats() {
 // reads on it. Returns its width so a caller can lay out beside it.
 int drawTypeChip(int x, int y, uint8_t type) {
   const char *nm = typeName(type);
-  int w = (int)strlen(nm) * 6 + 10;
+  const int monoW = (int)strlen(nm) * 6;
+  // Hebrew is drawn in UIF_MICRO, centred in a box two bytes a letter wide:
+  // size the chip to the letters, not the bytes
+  const bool ascii = textChars(nm) == strlen(nm);
+  const int textW = ascii ? monoW : UiCanvas::measureUi(UIF_MICRO, (const uint8_t *)nm, strlen(nm));
+  int w = textW + 10;
   gfx->fillRoundRect(x, y, w, 15, 4, typeColor(type));
   gfx->setTextSize(1);
   gfx->setTextColor(typeColorIsLight(type) ? UI_INK : UI_WHITE);
-  gfx->setCursor(x + 5, y + 4);
+  gfx->setCursor(x + 5 - (monoW - textW) / 2, ascii ? y + 4 : y + 3);
   gfx->print(nm);
   return w;
 }
@@ -6681,8 +6687,16 @@ void drawMoveRow(int y, uint8_t mv, bool highlight, int16_t dex) {
   if (stab) {
     gfx->setTextColor(DEX_TBL[dex].accent);
     gfx->setTextSize(1);
-    gfx->setCursor(82 + cw + 6, y + 33);
-    gfx->print("STAB");
+    if (LANG_IS_RTL(gLang)) {
+      // drawn from the chip's edge, not centred in its two-bytes-a-letter box
+      static const char BONUS_HE[] = "בונוס";
+      const int w = UiCanvas::measureUi(UIF_MICRO, (const uint8_t *)BONUS_HE, strlen(BONUS_HE));
+      gfx->setCursor(82 + cw + 6 - ((int)strlen(BONUS_HE) * 6 - w) / 2, y + 32);
+      gfx->print(BONUS_HE);
+    } else {
+      gfx->setCursor(82 + cw + 6, y + 33);
+      gfx->print("STAB");
+    }
   }
   char pw[16];
   if (m.cat == MC_STATUS) snprintf(pw, sizeof(pw), "%s", T(S_MOVE_STATUS));
@@ -7450,8 +7464,8 @@ static void btlSide(int tx, int ty, int sx, int sy, const Combatant &c, uint8_t 
   int ph = (who == 0) ? 54 : 40;
   gfx->fillRoundRect(tx - 8, ty - 8, 158, ph, 8, UI_BG_DAY);
   gfx->drawRoundRect(tx - 8, ty - 8, 158, ph, 8, UI_INK);
-  char l[28];
-  snprintf(l, sizeof(l), "%s Lv.%u", c.name, c.level);
+  char l[48];  // UTF-8 names
+  snprintf(l, sizeof(l), "%s %s%u", c.name, levelPrefix(), c.level);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(1);
   gfx->setCursor(tx, ty);
@@ -7548,7 +7562,7 @@ void renderWin() {
   gfx->print(T(S_BTL_WIN));
 
   char l[40];
-  snprintf(l, sizeof(l), T(S_BTL_BEAT), t.name);
+  snprintf(l, sizeof(l), T(S_BTL_BEAT), trainerLabel(t.name));
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
   gfx->setCursor(CX - (int)strlen(l) * 6, 96);
@@ -7683,8 +7697,10 @@ void renderBattle() {
     }
     gfx->setTextColor(UI_INK_SOFT);
     gfx->setTextSize(1);
-    gfx->setCursor(CX - 18, BTL_GRID_Y + BTL_GRID_H - 14);
-    gfx->print("tap...");
+    // Hebrew names the action instead of the gesture
+    const char *more = LANG_IS_RTL(gLang) ? "המשך..." : "tap...";
+    gfx->setCursor(CX - (int)strlen(more) * 3, BTL_GRID_Y + BTL_GRID_H - 14);
+    gfx->print(more);
   } else if (btlMenu == 0) {
     // Four options on the 2x2 grid: FIGHT and BAG on top, POKEMON and RUN
     // below. FIGHT used to be a full-width row, which left nowhere for the bag;
@@ -7804,7 +7820,7 @@ static void btlDoSwap() {
     btlSyncSprite(1, btlFoe);
     btlLungeUntil[1] = btlHitUntil[1] = btlFaintUntil[1] = 0;
     btlEnterUntil[1] = deadlineIn(BTL_ENTER_MS);
-    btlSay(T(S_BTL_SENDS), t.name, btlFoe.name);
+    btlSay(T(S_BTL_SENDS), trainerLabel(t.name), btlFoe.name);
   } else if (btlSwapWho == 0) {
     btlSquad[btlSquadAt] = btlYou;     // remember how battered it was
     btlSquadAt++;
@@ -8044,7 +8060,7 @@ static void renderPlayerBadges() {
   } else {
     drawAvatar(pet.avatar, CX - AVATAR_PX * 2, 72, 4);
     // the sprite alone is not always obvious at 16x16, so it is named
-    const char *an = AVATARS[pet.avatar % AVATAR_COUNT].name;
+    const char *an = trainerLabel(AVATARS[pet.avatar % AVATAR_COUNT].name);
     gfx->setTextColor(UI_INK);
     gfx->setTextSize(1);
     gfx->setCursor(CX - (int)strlen(an) * 3, 143);
@@ -8669,7 +8685,7 @@ static void drawPickCell(uint8_t n, int x, int y, uint8_t capLvl) {
   gfx->setCursor(x + 54, y + 14);
   gfx->print(nm);
   char l[16];
-  snprintf(l, sizeof(l), "Lv.%u%s", (unsigned)lvl, shiny ? " *" : "");
+  snprintf(l, sizeof(l), "%s%u%s", levelPrefix(), (unsigned)lvl, shiny ? " *" : "");
   gfx->setCursor(x + 54, y + 30);
   gfx->print(l);
   // its typing is the whole reason you are on this screen
@@ -8694,7 +8710,7 @@ void renderPick() {
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   uint8_t cap = squadCap(pickTrainer, pickHard);
   uint8_t top = 0;          // the level cap shown on each cell; 0 = uncapped
-  char head[40];
+  char head[64];  // UTF-8 trainer names
   if (pickTrainer == PICK_LAN) {
     snprintf(head, sizeof(head), "%s: %s", T(S_LAN),
              lanWantHost ? T(S_LAN_HOST) : T(S_LAN_JOIN));
@@ -8702,7 +8718,7 @@ void renderPick() {
     const Trainer &t = PICK_TRAINERS[pickTrainer];
     for (int k = 0; k < t.count; k++)
       if (t.team[k].level > top) top = t.team[k].level;
-    snprintf(head, sizeof(head), "%s  Lv.%u x%u", t.name, top, t.count);
+    snprintf(head, sizeof(head), "%s  %s%u x%u", trainerLabel(t.name), levelPrefix(), top, t.count);
   }
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
@@ -8979,25 +8995,27 @@ void renderGyms() {
     gfx->fillRoundRect(rx, y, rw, rh, 10, done ? UI_TRACK : UI_BG_DAY);
     gfx->drawRoundRect(rx, y, rw, rh, 10, open_ ? UI_INK : UI_TRACK);
     gfx->setTextColor(open_ ? UI_INK : UI_TRACK);
-    gfx->setTextSize(2);
-    gfx->setCursor(rx + 14, y + 8);
-    gfx->print(t.name);
-    gfx->setTextSize(1);
+    printStartAligned(rx + 14, rx + rw - 14, y + 8, 2, trainerLabel(t.name));
     gfx->setTextColor(UI_INK_SOFT);
-    gfx->setCursor(rx + 14, y + 28);
-    gfx->print(open_ ? t.place : T(S_LOCKED));
+    printStartAligned(rx + 14, rx + rw - 14, y + 28, 1, open_ ? trainerLabel(t.place) : T(S_LOCKED));
     // the level of the strongest creature: the honest measure of the wall
     uint8_t top = 0;
     for (int k = 0; k < t.count; k++)
       if (t.team[k].level > top) top = t.team[k].level;
     char lv[16];
-    snprintf(lv, sizeof(lv), "Lv.%u x%u", top, t.count);
+    snprintf(lv, sizeof(lv), "%s%u x%u", levelPrefix(), top, t.count);
     gfx->setTextColor(done ? UI_BAR_OK : (open_ ? UI_INK : UI_TRACK));
-    gfx->setCursor(rx + rw - 12 - (int)strlen(lv) * 6, y + 28);
+    // the other end from the name: the right in English, the left in Hebrew
+    if (LANG_IS_RTL(gLang)) {
+      const int w = UiCanvas::measureUi(UIF_MICRO, (const uint8_t *)lv, strlen(lv));
+      gfx->setCursor(rx + 12 - ((int)strlen(lv) * 6 - w) / 2, y + 28);
+    } else {
+      gfx->setCursor(rx + rw - 12 - (int)strlen(lv) * 6, y + 28);
+    }
     gfx->print(lv);
     if (done) {
       gfx->setTextColor(UI_BAR_OK);
-      gfx->setCursor(rx + rw - 26, y + 8);
+      gfx->setCursor(LANG_IS_RTL(gLang) ? rx + 14 : rx + rw - 26, y + 8);
       gfx->print("*");
     }
   }
