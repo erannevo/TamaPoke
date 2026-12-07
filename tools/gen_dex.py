@@ -13,6 +13,7 @@ from dex_data import (
 )
 from dex_stats import BASE_STATS
 from dex_types import TYPES, TYPE_ORDER, CHART
+from dex_names_he import HE_NAMES
 
 
 def rgb565(hexcol):
@@ -142,6 +143,14 @@ def main():
         out.append(f'  {{ "{display}", {evo}, {lvl}, {rar}, 0x{acc:04X}, {hp}, {atk}, {df}, {spe},'
                    f' {spa}, {spd}, {bio}, {c1}, {c2} }},  // {num} {t1}{dual}\n')
     out.append("};\n\n")
+    # Hebrew display names (tools/dex_names_he.py), indexed like DEX_TBL.
+    if sorted(HE_NAMES) != [e[0] for e in DEX]:
+        sys.exit("dex_names_he.py must name every species exactly once")
+    out.append("// Hebrew names (tools/dex_names_he.py); i18n dexName() picks them for LANG_HE.\n")
+    out.append("static const char *const DEX_NAME_HE[DEX_COUNT + 1] = {\n  \"?\",\n")
+    for e in DEX:
+        out.append('  "%s",  // %d\n' % (HE_NAMES[e[0]], e[0]))
+    out.append("};\n\n")
     out.append("// el primer huevo de la partida: iniciales clasicos\n")
     out.append("static const int16_t CLASSIC_DEX[] = { %s };\n" % ", ".join(map(str, CLASSIC)))
     out.append(f"#define NUM_CLASSIC_DEX {len(CLASSIC)}\n")
@@ -172,7 +181,7 @@ def main():
     print(f"bases: {c['R_COMUN']} comunes, {c['R_RARO']} raras, {c['R_LEGENDARIO']} legendarias, {c['R_EVO']} solo-evolucion")
 
     path = os.path.join(os.path.dirname(__file__), '..', 'dex.h')
-    open(path, 'w').write(''.join(out))
+    open(path, 'w', encoding='utf-8').write(''.join(out))
     print(f"guardado {os.path.normpath(path)} ({len(DEX)} especies)")
 
 

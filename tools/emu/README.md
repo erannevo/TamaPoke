@@ -61,7 +61,8 @@ sips -s format png shot.ppm --out shot.png     # macOS; or use ImageMagick
 
 `--shot` accepts `main`, `battle`, `profile`, `medals`, `progress`, `gallery`,
 `clock`, `menu`, `party`, `partyfull`, `egg`, `starter`. `--lvl`, `--iv` and
-`--dex` set up the pet first.
+`--dex` set up the pet first, and `--lang N` picks the language (`Lang` in
+`i18n.h`).
 
 ## How it works
 

@@ -176,8 +176,10 @@ static void writePPM(const char *path) {
   printf("wrote %s\n", path);
 }
 
+static int g_shotLang = -1;   // --lang: the language a --shot is taken in
 static int shotMode(const char *screen, const char *out, int lvl, int iv, int dex) {
   setup();
+  if (g_shotLang >= 0) setLang((Lang)g_shotLang);
   for (int i = 0; i < 4; i++) loop();          // let the sketch settle
   bool firstBoot = !strcmp(screen, "starter") || !strcmp(screen, "starterj") ||
                    !strcmp(screen, "region");
@@ -457,6 +459,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--biome") && i + 1 < argc) { extern int8_t gBiomeOverride; gBiomeOverride = (int8_t)atoi(argv[++i]); }
     else if (!strcmp(argv[i], "--sprites") && i + 1 < argc) emuSetSpriteDir(argv[++i]);
     else if (!strcmp(argv[i], "--wipe")) { remove(save); }
+    else if (!strcmp(argv[i], "--lang") && i + 1 < argc) g_shotLang = atoi(argv[++i]);
   }
   // This is the emulator, so the emulator-only console commands are available.
   // Set HERE and nowhere else -- the firmware compiles them and leaves the flag

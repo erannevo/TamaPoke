@@ -1,4 +1,5 @@
 #include "i18n.h"
+#include <string.h>
 #include "pet.h"        // MED_COUNT
 #include "move_names.h"
 #include <Preferences.h>
@@ -312,6 +313,61 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Je bent ontsnapt!", "Ontsnappen mislukt!", "Je gooit een %s", "%s gevangen!", "Hij brak los!",
     "%s gebruikt", "Geen effect", "%s gevonden!", "ACTIEF MAKEN", "WORDT OPGEVOED", "LICHT %u", "RESET SPEL", "Alles wissen?", "elk wezen, badge en record is weg", "ALLES", "OPGEVOED", "GEVANGEN", "SHINY", "niets past bij dit filter", "PLEK", "NUMMER", "LEVEL", "DAPPER", "STEVIG", "VLUG", "TAAI", "IJVERIG", "KALM", "VANDAAG", "%u/%u vandaag", "vandaag verzorgd", "goed gevoed", "schoon", "blij", "uitgerust", "TYPES", "GOED %u", "ZEER EFFECTIEF TEGEN", "TIJD", "PRET +%u", "NAAR BOX", "SPRITES ONTVANGEN", "%u bestanden", "het spel gaat verder als het klaar is", "KIES VORM", "MINUTEN PER LEVEL", "? WILLEKEURIG ?", "AFSCHEIDSLEVEL", "EEN LEVEN: %s", "SPEL", "EIEREN: NIEUWE EERST", "UITGEKOMEN",
     "JUKEBOX", "GYMLEIDER", "TRAINERGEVECHT", "WILD GEVECHT", "OVERWINNING", "TITELSCHERM", "PALLET TOWN", "LAVENDER TOWN", "POKEMON CENTER", "ROUTE 1", "Broed een ei uit", "Win een badge", "Win %u badges", "Neem afscheid van een maatje", "%u dagen reeks", "Vang een wilde Pokemon", "Geluid uit: zie Instellingen", "NIEUW LIED: %s", "tik: speel / stop", "STAPPEN: AAN", "STAPPEN: UIT", "%u STAPPEN!" },
+  // ---------------- HE ----------------
+  // Hebrew, right to left (drawn through bidi.h). Verbs use the generic
+  // masculine where Hebrew needs a gender; no pronouns.
+  {
+    "מתפתח!", "יאמי יאמי!", "אוהב את זה!", "רעב!", "צריך מקלחת!",
+    "עייף מאוד...", "עצוב...", "קצת שמנמן...", "נוצץ!!", "שמח",
+    "תודה! להתראות", "ברח...", "ביי! מנופף לשלום...", "ביצה", "ביצה אגדית!?",
+    "ביצה נדירה!", "לגעת בביצה...", "היא זזה!", "כמעט!", "פוקדקס %u/%u",
+    "%s%s רמה %u", "לשחרר את %s?", "כן", "לא", "%u מכות",
+    "כוח +%u", "שיא חדש!", "שיא: %u", "להכות מהר!", "ניקוד: %u",
+    "איזה כיף!", "+שמחה", "כיוון שעון", "שעה", "דקה",
+    "החלקה למעלה: ביטול", "שפה", "מדליה!", "מדהים!", "רצף %u ימים!",
+    "רצף %u  שיא %u", "קשר", "פרי ???", "פרי אדום", "פרי כחול",
+    "פרי ירוק", "%s   גיל %lu ימים", "שינוי שם", "קרב", "התקפה",
+    "הגנה", "מהירות", "משקל", "אימון כוח", "מדליות %d/%d",
+    "חזרה", "שם:", "חזרה", "אוכל", "שמחה",
+    "אנרגיה", "ניקיון", "שיא %u", "התקדמות", "רמה %u",
+    "%u דק' לרמה %u", "התפתחות", "צורה סופית", "מוכן להתפתח!", "כל הצרכים >=40 כדי להתפתח",
+    "מתפתח בעוד %u רמות", "פספוסים: %u", "צליל פועל", "צליל כבוי", "להתפתח!",
+    "%s רוצה לומר משהו...", "%s מרגיש לבד...", "להתפתח?", "להישאר ככה", "להיפרד?",
+    "להתראות", "להישאר יחד", "בחירת פוקימון ראשון", "אין ספרייטים", "צריך לטעון אותם לכרטיס SD",
+    "חיים", "IV %u", "תפריט", "הגדרות", "סגירה",
+    "צוות %u/6", "צוות", "- ריק -", "%s הצטרף לצוות!", "הצוות מלא: לבחור את מי להחליף",
+    "לשחרר", "נתונים", "אימון", "כוח", "מהירות",
+    "הגנה", "גדלה לבד כשיש שמחה", "מהלכים", "- ריק -", "בחירת מהלך",
+    "החלפת מהלך", "עוצמה %u", "מצב", "%s רוצה ללמוד", "לא ללמוד",
+    "%s השתמש ב%s", "יעיל במיוחד!", "לא כל כך יעיל...", "אין לזה השפעה...", "%s פספס!",
+    "מכה קריטית!", "%s התעלף!", "פגע בעצמו!", "%s: %s", "משותק",
+    "נכווה", "מורעל", "ישן", "קפוא", "מבולבל",
+    "ניצחון!", "הפסד...", "%s שולח את %s", "קדימה, %s!", "מכונים",
+    "תגים %u/8", "מאמן", "מהירות +%u", "החלפת דמות", "%u בסך הכול",
+    "קל", "קשה", "נבחרו %u/%u", "להילחם", "נעול",
+    "פוקימון", "%s הובס!", "תג חדש!", "עוצמה %u", "קופסה %u/%u",
+    "החלפה עם %s: לבחור מקום", "קופסה", "להחזיר", "רק כשביצה מחכה", "קרב ברשת",
+    "לארח", "להצטרף", "מחפש...", "מוכן!", "גרסה אחרת",
+    "לארח או להצטרף", "יריב: %u פוקימונים", "היריב עזב", "מחכה ליריב...", "שוב",
+    "לברוח", "מאיפה הביצה הזו", "%s +%u", "התאמן עד הסוף", "בחירת אזור",
+    "פרישה", "לפרוש מוקדם?", "הבא יתפתח יום אחד מאוחר יותר", "מתפתח יום אחד מאוחר יותר", "צריך חבילה",
+    "שחרור", "ילך לתמיד", "לצוות", "לא יצטרף לצוות", "תיק",
+    "התיק ריק", "לחקור", "%s פראי הופיע!", "%s ברח!", "הצלחת לברוח!",
+    "אי אפשר לברוח!", "זרקת %s", "%s נתפס!", "השתחרר!", "השתמשת ב%s",
+    "אין לזה השפעה", "מצאת %s!", "להפוך לפעיל", "בגידול", "אור %u",
+    "איפוס משחק", "למחוק הכול?", "כל היצורים, התגים והשיאים יימחקו", "הכול", "גודלו",
+    "נתפסו", "נוצצים", "שום דבר לא מתאים לסינון", "מקום", "מספר",
+    "רמה", "אמיץ", "חזק", "זריז", "קשוח",
+    "נלהב", "רגוע", "היום", "%u/%u היום", "טיפול היום",
+    "שבע", "נקי", "שמח", "נח", "סוגים",
+    "נכון %u", "יעיל במיוחד נגד", "זמן", "שמחה +%u", "לקופסה",
+    "מקבל ספרייטים", "%u קבצים", "המשחק ימשיך בסיום", "בחירת צורה", "דקות לרמה",
+    "? אקראי ?", "רמת פרידה", "חיים אחד: %s", "משחק", "ביצים: חדשים קודם",
+    "בקעו", "תיבת נגינה", "מנהיג מכון", "קרב מאמנים", "קרב פראי",
+    "ניצחון", "מסך פתיחה", "פאלט טאון", "לבנדר טאון", "מרכז פוקימון",
+    "דרך 1", "לבקוע ביצה", "לזכות בתג מכון", "לזכות ב-%u תגי מכון", "להיפרד מיצור",
+    "רצף טיפול של %u ימים", "לתפוס פוקימון פראי", "הצליל כבוי: ראו הגדרות", "שיר חדש: %s", "נגן / עצור",
+    "צעדים: פועל", "צעדים: כבוי", "%u צעדים!" },
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].
@@ -323,6 +379,7 @@ static const char *const MED_NAME[LANG_COUNT][MED_COUNT] = {
   { "Lv.10", "Lv.25", "Lv.50", "BACCA", "SERIE 7", "LEGAME", "FORMA MAX", "IN FORMA" },
   { "Niv.10", "Niv.25", "Niv.50", "BAGA", "SEQ 7", "LACO", "FORMA MAX", "EM FORMA" },
   { "Lv.10", "Lv.25", "Lv.50", "BES", "7 DAGEN", "BAND", "TOPVORM", "FIT" },
+  { "רמה 10", "רמה 25", "רמה 50", "פרי", "רצף 7", "קשר", "צורה סופית", "בכושר" },
 };
 static const char *const MED_LBL[LANG_COUNT][MED_COUNT] = {
   { "Nv10", "Nv25", "Nv50", "BAYA", "7DIAS", "VINC", "TOPE", "SANO" },
@@ -332,6 +389,7 @@ static const char *const MED_LBL[LANG_COUNT][MED_COUNT] = {
   { "Lv10", "Lv25", "Lv50", "BACCA", "7GG", "LEG", "MAX", "FIT" },
   { "Niv10", "Niv25", "Niv50", "BAGA", "7DIAS", "LACO", "MAX", "FIT" },
   { "Lv10", "Lv25", "Lv50", "BES", "7DAG", "BAND", "TOP", "FIT" },
+  { "רמה 10", "רמה 25", "רמה 50", "פרי", "7 ימים", "קשר", "סופי", "כושר" },
 };
 static const char *const MED_DSC[LANG_COUNT][MED_COUNT] = {
   { "NIVEL 10", "NIVEL 25", "NIVEL 50", "BAYA HALLADA",
@@ -348,6 +406,7 @@ static const char *const MED_DSC[LANG_COUNT][MED_COUNT] = {
     "SEQ 7 DIAS", "LACO MAX", "FORMA FINAL", "EM FORMA" },
   { "LEVEL 10", "LEVEL 25", "LEVEL 50", "BES GEVONDEN",
     "7 DAGEN OP RIJ", "MAX BAND", "EINDVORM", "IN VORM" },
+  { "רמה 10", "רמה 25", "רמה 50", "נמצא פרי", "רצף 7 ימים", "קשר מלא", "צורה סופית", "בכושר" },
 };
 
 const char *moveName(uint8_t move) {
@@ -359,6 +418,20 @@ const char *T(StrId id) { return STRINGS[gLang][id]; }
 const char *medalName(int i)  { return MED_NAME[gLang][i]; }
 const char *medalLabel(int i) { return MED_LBL[gLang][i]; }
 const char *medalDesc(int i)  { return MED_DSC[gLang][i]; }
+
+const char *regionLabel(const char *englishName) {
+  struct Pair { const char *en, *he; };
+  static const Pair HE_REGIONS[] = {
+    { "KANTO", "קאנטו" }, { "JOHTO", "ג'וטו" }, { "HOENN", "הואן" },
+    { "SINNOH", "סינו" }, { "UNOVA", "יונובה" }, { "KALOS", "קאלוס" },
+    { "ALOLA", "אלולה" }, { "GALAR", "גאלאר" }, { "PALDEA", "פלדאה" },
+    { "ALL", "הכול" },
+  };
+  if (gLang != LANG_HE || !englishName) return englishName;
+  for (const Pair &p : HE_REGIONS)
+    if (!strcmp(p.en, englishName)) return p.he;
+  return englishName;
+}
 
 void loadLang() {
   Preferences p;

@@ -5,7 +5,7 @@
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
 ![Firmware](https://img.shields.io/badge/firmware-v5.1.0-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
-![Languages](https://img.shields.io/badge/languages-7-FFCB05)
+![Languages](https://img.shields.io/badge/languages-8-FFCB05)
 [![Stars](https://img.shields.io/github/stars/DylanPDao/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/DylanPDao/TamaPoke/stargazers)
 
 A gen-1-Pokémon-inspired tamagotchi for the
@@ -146,7 +146,7 @@ training), retention hooks (streak / bond / medals / name), biome + real-time
 backgrounds, **four minigames**, animated bath, **jukebox** (8 unlockable chiptune tracks with dancing and daily listening joy), **step counter** (QMI8658 IMU with daily walking milestones and an in-game ON/OFF toggle), RTC with offline
 progression, battery (AXP2101) and PWR button, anti-burn-in dimming with a
 **brightness setting**, **3-tier Pokémon cries** (optional microSD ADPCM voice packs, authentic Gen 1–2 Game Boy cries, and procedural fallback),
-**sound (ES8311)**, **7 UI languages (English default)**, **starter choice on
+**sound (ES8311)**, **8 UI languages (English default)**, **starter choice on
 first run**, and a one-click **web installer** (firmware, saves, sprite packs, and cry packs).
 
 All nine regions are in the dex, and all nine have a gym ladder and a sprite pack.
@@ -581,7 +581,7 @@ price before you accept it.
 
 ### Settings, jukebox, step counter & starting over
 Settings is **three pages**, paged from the rim like every other paged screen:
-- Page 1: Sound ON/OFF, volume (0–10), **brightness** (1–10), language (7 languages), and **Step counter** (`ON` / `OFF`).
+- Page 1: Sound ON/OFF, volume (0–10), **brightness** (1–10), language (8 languages), and **Step counter** (`ON` / `OFF`).
 - Page 2 (**Clock**): Year / Month / Day / Hour / Minute setters.
 - Page 3 (**Game**): Leveling speed, Farewell level gate, Egg preference (`NEW ONLY` / `ALL`), and **RESET GAME**.
 
@@ -938,10 +938,18 @@ are completable), blessed by a farewell and punished by a runaway. Legendaries
 only with 25+ registered.
 **Shiny** 1/48 (better with streak/bond/farewell).
 
-**Languages:** the UI ships in 7 languages — English (default), Spanish, French,
-German, Italian, Portuguese, Dutch — switchable from the settings screen (swipe down).
+**Languages:** the UI ships in 8 languages — English (default), Spanish, French,
+German, Italian, Portuguese, Dutch, Hebrew — switchable from the settings screen (swipe down).
 Move names on cards, pickers and battle buttons follow that choice, as does the
 battle narration that names the move being used.
+
+**Hebrew** is written right to left: `bidi.h` puts each printed string in drawing
+order (Latin words and numbers keep their own order), and `uifont_he.h`
+(`tools/gen_font_he.py`, from `tools/fonts/Fredoka.ttf`) adds the Hebrew letters
+and ♀/♂ to every UI font size, plus a small size for the labels the 5x7 font
+draws in the other languages. Species, item, move and region names have Hebrew
+spellings too (`tools/dex_names_he.py`, `tools/dex_move_names_he.py`, `names.h`);
+trainer names stay in English.
 
 ## Backgrounds: biome + real time
 
@@ -958,7 +966,7 @@ beach, forest, volcano, mountain, snow, graveyard). Sleeping forces night.
 - `rtcbat.h` / `rtcbat.cpp` — PCF85063 RTC + AXP2101 PMU (battery, brightness, PWR button)
 - `audio.h` / `audio.cpp` — ES8311 + I2S + Game-Boy-style tone synth (non-blocking task)
 - `i18n.h` / `i18n.cpp` — the 7-language string tables
-- `move_names.h` — GENERATED (`gen_moves.py`): move display names in all 7 languages
+- `move_names.h` — GENERATED (`gen_moves.py`): move display names in all 8 languages
 - `dex.h` — GENERATED (`gen_dex.py`): the species table, `DEX_COUNT` 1025
 - `species.h` — GENERATED (`sprites.py`): fallback sprites, UI icons, colours
 - `pin_config.h` — the board's official pins

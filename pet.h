@@ -9,6 +9,7 @@
 #include "music_ids.h"
 #include "steps.h"
 #include "items.h"
+#include "i18n.h"
 
 // 1 tick = 1 minuto de juego. Baja este valor para probar mas rapido
 // (p. ej. 5000UL = las estadisticas caen 12x mas rapido).
@@ -451,7 +452,7 @@ public:
   // toggling would be a re-roll button.
   int16_t eggByRegion[REGION_COUNT] = { 0 };
   void setRegion(uint8_t r);
-  const char *regionName() const { return REGIONS[region % REGION_COUNT].name; }
+  const char *regionName() const { return regionLabel(REGIONS[region % REGION_COUNT].name); }
   // How much of one region's dex is filled in, for the Pokedex header.
   uint16_t registeredCountIn(uint16_t lo, uint16_t hi) const {
     uint16_t n = 0;

@@ -3,8 +3,9 @@
 
 // Idiomas soportados. La fuente del firmware no tiene acentos: ambos textos van
 // sin tildes ni enes (igual que ya iba el espanol).
-enum Lang : uint8_t { LANG_ES = 0, LANG_EN, LANG_FR, LANG_DE, LANG_IT, LANG_PT, LANG_NL, LANG_COUNT };
+enum Lang : uint8_t { LANG_ES = 0, LANG_EN, LANG_FR, LANG_DE, LANG_IT, LANG_PT, LANG_NL, LANG_HE, LANG_COUNT };
 #define LANG_DEFAULT LANG_EN  // idioma por defecto: ingles
+#define LANG_IS_RTL(l) ((l) == LANG_HE)  // drawn right to left (bidi.h)
 
 extern Lang gLang;  // idioma activo (definido en i18n.cpp)
 
@@ -203,6 +204,9 @@ const char *moveName(uint8_t move);  // localized display name; move ID stays st
 const char *medalName(int i);  // banner de medalla (MED_COUNT)
 const char *medalLabel(int i); // etiqueta corta de medalla
 const char *medalDesc(int i);  // descripcion larga de medalla
+// Region name (REGIONS / TRAINER_SETS spell them in English) in the active
+// language; unknown names come back unchanged.
+const char *regionLabel(const char *englishName);
 
 void loadLang();             // lee el idioma de NVS (llamar en setup)
 void setLang(Lang l);        // cambia y persiste el idioma

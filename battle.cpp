@@ -1,5 +1,6 @@
 #include "battle.h"
 #include "dex.h"
+#include "names.h"
 #include "types.h"
 
 // ---------- building a combatant ----------
@@ -26,8 +27,8 @@ void combatantFromPet(Combatant &c, const Pet &p, uint8_t levelCap) {
     party.defOf(stats), party.spaOf(stats), party.spdOf(stats), party.speOf(stats));
   for (int i = 0; i < MOVE_SLOTS; i++) c.moves[i] = p.moves[i];
   c.shiny = p.shiny;
-  const char *nm = p.nick[0] ? p.nick : DEX_TBL[p.speciesId].name;
-  snprintf(c.name, sizeof(c.name), "%s", nm);
+  const char *nm = p.nick[0] ? p.nick : dexName(DEX_TBL[p.speciesId]);
+  copyName(c.name, sizeof(c.name), nm);
 }
 
 void combatantFromParty(Combatant &c, const PartyMon &m) {
@@ -35,8 +36,8 @@ void combatantFromParty(Combatant &c, const PartyMon &m) {
        party.spaOf(m), party.spdOf(m), party.speOf(m));
   for (int i = 0; i < MOVE_SLOTS; i++) c.moves[i] = m.moves[i];
   c.shiny = m.shiny != 0;
-  const char *nm = m.nick[0] ? m.nick : DEX_TBL[m.dex].name;
-  snprintf(c.name, sizeof(c.name), "%s", nm);
+  const char *nm = m.nick[0] ? m.nick : dexName(DEX_TBL[m.dex]);
+  copyName(c.name, sizeof(c.name), nm);
 }
 
 // ---------- stat stages ----------

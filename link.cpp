@@ -1,6 +1,7 @@
 #include "link.h"
 #include "moves.h"
 #include "dex.h"
+#include "names.h"
 #include "pet.h"
 #include <string.h>
 
@@ -42,7 +43,7 @@ void linkMonFrom(LinkMon &out, const Combatant &c) {
   for (int i = 0; i < SI_COUNT; i++) out.base[i] = c.base[i];
   for (int i = 0; i < MOVE_SLOTS; i++) out.moves[i] = c.moves[i];
   out.shiny = c.shiny ? 1 : 0;
-  snprintf(out.name, sizeof(out.name), "%s", c.name);
+  copyName(out.name, sizeof(out.name), c.name);
 }
 
 // Everything here is untrusted. A creature off the air indexes DEX_TBL and

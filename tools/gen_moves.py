@@ -20,6 +20,11 @@ from dex_moves import (MOVES, MC_PHYS, MC_SPEC, MC_STATUS, EF_STAGE,
                        AIL_NONE, AIL_PARA, AIL_BURN, AIL_POISON, AIL_SLEEP,
                        AIL_FREEZE, AIL_CONFUSE)
 from dex_move_names import MOVE_NAME_LANGS, MOVE_NAMES
+from dex_move_names_he import HE_MOVE_NAMES
+
+# Hebrew is the eighth firmware language; its names live in their own file.
+MOVE_NAME_LANGS = MOVE_NAME_LANGS + ('HE',)
+MOVE_NAMES = {k: v + (HE_MOVE_NAMES.get(k, ''),) for k, v in MOVE_NAMES.items()}
 
 # The ailment pair is optional in MOVES: only the ~17 moves that inflict one
 # spell it out, the rest are (AIL_NONE, 0). Keeps the table readable and means
@@ -67,14 +72,14 @@ def main():
         missing = sorted(set(move_keys) - set(MOVE_NAMES))
         extra = sorted(set(MOVE_NAMES) - set(move_keys))
         sys.exit('move-name keys differ: missing=%s extra=%s' % (missing, extra))
-    if len(MOVE_NAME_LANGS) != 7:
-        sys.exit('move names must have the seven firmware languages')
+    if len(MOVE_NAME_LANGS) != 8:
+        sys.exit('move names must have the eight firmware languages')
     for key in move_keys:
         row = MOVE_NAMES[key]
         if len(row) != len(MOVE_NAME_LANGS):
             sys.exit('%s: expected %d localized names' % (key, len(MOVE_NAME_LANGS)))
         for lang, value in zip(MOVE_NAME_LANGS, row):
-            if not value or not value.isascii():
+            if not value or not (value.isascii() or lang == 'HE'):
                 sys.exit('%s/%s: localized name must be non-empty ASCII' % (key, lang))
             if len(value) > MAX_LOCAL_NAME:
                 sys.exit('%s/%s: localized name too long (%d > %d): %s'
@@ -240,7 +245,7 @@ def main():
         names.append('  },\n')
     names.append('};\n')
     names_path = os.path.join(os.path.dirname(__file__), '..', 'move_names.h')
-    open(names_path, 'w').write(''.join(names))
+    open(names_path, 'w', encoding='utf-8', newline=None).write(''.join(names))
 
     tbl_bytes = len(flat) * 2 + len(ofs) * 2
     print('movimientos: %d (+MV_NONE)' % len(MOVES))

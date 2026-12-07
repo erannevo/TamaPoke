@@ -15,4 +15,6 @@ tools\emu\win\build\Release\tamapoke-emu.exe --scale 2
 ```
 
 All options of the emulator work (`--fast 60`, `--save`, `--wipe`, `--shot`);
-see `tools/emu/README.md`. For headless shots set `SDL_VIDEODRIVER=dummy`.
+see `tools/emu/README.md`. For headless shots set `SDL_VIDEODRIVER=dummy`;
+`--lang N` takes the shot in language N (`Lang` order in `i18n.h`: 1 English,
+7 Hebrew).

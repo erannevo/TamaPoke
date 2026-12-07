@@ -10,6 +10,7 @@
 // Los sprites y la tabla de especies se generan con tools/sprites.py (emit).
 
 #include <Arduino.h>
+#include <assert.h>
 #include <Wire.h>
 #include "Arduino_GFX_Library.h"
 #include "TouchDrvCSTXXX.hpp"
@@ -41,7 +42,10 @@
 #include "steps.h"
 #include "nvsinfo.h"
 #include "i18n.h"
+#include "names.h"
 #include "uifont.h"
+#include "uifont_he.h"
+#include "bidi.h"
 #include "audio.h"
 #include "power.h"
 #include "blit.h"
@@ -58,70 +62,130 @@ class UiCanvas : public Arduino_Canvas {
 public:
   using Arduino_Canvas::Arduino_Canvas;
 
+  // The uifont_he.h companion of each uifont.h size (same order as LADDER).
+  static const UiFontExt *extOf(const UiFont &f) {
+    if (&f == &UIF_TINY) return &UIF_TINY_EXT;
+    if (&f == &UIF_SMALL) return &UIF_SMALL_EXT;
+    if (&f == &UIF_MID) return &UIF_MID_EXT;
+    if (&f == &UIF_BIG) return &UIF_BIG_EXT;
+    if (&f == &UIF_HUGE) return &UIF_HUGE_EXT;
+    if (&f == &UIF_MICRO) return &UIF_MICRO_EXT;
+    return nullptr;
+  }
+
+  // Glyph and coverage bits for one code point, or false if the font lacks it.
+  static bool findGlyph(const UiFont &f, uint32_t cp, const UiGlyph *&g, const uint8_t *&bits) {
+    if (cp >= 32 && cp < 127) { g = &f.g[cp - 32]; bits = f.bits; return true; }
+    const UiFontExt *x = extOf(f);
+    if (!x) return false;
+    for (uint8_t i = 0; i < x->count; i++)
+      if (x->cp[i] == cp) { g = &x->g[i]; bits = x->bits; return true; }
+    return false;
+  }
+
+  // Width in pixels of UTF-8 text in f; characters f cannot draw count as 0.
   static int measureUi(const UiFont &f, const uint8_t *s, size_t len) {
     int w = 0;
-    for (size_t i = 0; i < len; i++)
-      if (s[i] >= 32 && s[i] < 127) w += f.g[s[i] - 32].adv;
+    const char *p = (const char *)s, *end = p + len;
+    while (p < end) {
+      const UiGlyph *g; const uint8_t *bits;
+      if (findGlyph(f, bidi::decodeUtf8(p, end), g, bits)) w += g->adv;
+    }
     return w;
+  }
+
+  // True when every character of buf is printable ASCII or has a UI glyph, so
+  // the Fredoka path can draw it; anything else keeps the 5x7 bitmap font.
+  static bool uiDrawable(const uint8_t *buf, size_t len, bool &ascii) {
+    ascii = true;
+    const char *p = (const char *)buf, *end = p + len;
+    while (p < end) {
+      uint32_t cp = bidi::decodeUtf8(p, end);
+      if (cp >= 32 && cp < 127) continue;
+      ascii = false;
+      const UiGlyph *g; const uint8_t *bits;
+      if (!findGlyph(UIF_SMALL, cp, g, bits)) return false;
+    }
+    return true;
   }
 
   size_t write(const uint8_t *buf, size_t len) override {
     if (!buf || !len) return 0;
-    // Stay on the 5x7 bitmap path for size-1 micro-labels or non-ASCII bytes.
-    if (textsize_x <= 1) {
+    const size_t written = len;
+    bool ascii;
+    // Stay on the 5x7 bitmap path for size-1 ASCII micro-labels and for text
+    // with characters the UI font lacks. Hebrew has no 5x7 glyphs, so size-1
+    // Hebrew uses UIF_MICRO instead.
+    if (!uiDrawable(buf, len, ascii) || (textsize_x <= 1 && ascii)) {
       for (size_t i = 0; i < len; i++) Arduino_Canvas::write(buf[i]);
       return len;
     }
-    for (size_t i = 0; i < len; i++) {
-      if (buf[i] < 32 || buf[i] >= 127) {
-        for (size_t j = 0; j < len; j++) Arduino_Canvas::write(buf[j]);
-        return len;
-      }
+    // Right-to-left text is drawn in visual order (bidi.h).
+    char vis[256];
+    const uint8_t *text = buf;
+    if (!ascii) {
+      char logical[256];
+      size_t n = len < sizeof(logical) - 1 ? len : sizeof(logical) - 1;
+      memcpy(logical, buf, n);
+      logical[n] = 0;
+      size_t vn = bidi::bidiRtlVisual(logical, vis, sizeof(vis));
+      assert(vn <= n);
+      text = (const uint8_t *)vis;
+      len = vn;
     }
+    // The box stays len bytes wide, as the callers centre on strlen() * 6.
     const int monoW = (int)len * 6 * textsize_x;
     const int monoH = 7 * textsize_y;
     // Choose the bold Fredoka size that matches textsize_x, stepping down only if
     // a long string would overflow its allocated box or the round panel chord.
-    static const UiFont *const LADDER[] = { &UIF_TINY, &UIF_SMALL, &UIF_MID, &UIF_BIG, &UIF_HUGE };
-    int idx = (textsize_x >= 5) ? 4 : (textsize_x == 4) ? 3 : (textsize_x == 3) ? 2 : 1;
+    static const UiFont *const LADDER[] = { &UIF_MICRO, &UIF_TINY, &UIF_SMALL, &UIF_MID, &UIF_BIG, &UIF_HUGE };
+    const int lowest = ascii ? 1 : 0;
+    int idx = (textsize_x >= 5) ? 5 : (textsize_x == 4) ? 4 : (textsize_x == 3) ? 3 : (textsize_x == 2) ? 2 : 0;
     int cyMid = cursor_y + monoH / 2;
     int dy = cyMid - 233;
     int maxChord = (abs(dy) < 228) ? (int)(2.0f * sqrtf((float)(228 * 228 - dy * dy))) - 16 : 440;
     int maxW = (len >= 11) ? (monoW + 18) : (monoW + 32);
     if (maxW > maxChord) maxW = maxChord;
-    while (idx > 0 && measureUi(*LADDER[idx], buf, len) > maxW) idx--;
+    while (idx > lowest && measureUi(*LADDER[idx], text, len) > maxW) idx--;
     const UiFont &f = *LADDER[idx];
-    const int propW = measureUi(f, buf, len);
+    const int propW = measureUi(f, text, len);
     int x = cursor_x + (monoW - propW) / 2;
     int baseY = cursor_y + (monoH + f.ascent) / 2;
-    uint16_t *fb = getFramebuffer();
-    const int fr = textcolor >> 11, fg = (textcolor >> 5) & 63, fb_ = textcolor & 31;
-    for (size_t k = 0; k < len; k++) {
-      const UiGlyph &g = f.g[buf[k] - 32];
-      for (int j = 0; j < g.h; j++) {
-        int py = baseY + g.yo + j;
-        if (py < 0 || py >= LCD_HEIGHT) continue;
-        for (int i = 0; i < g.w; i++) {
-          int n = j * g.w + i;
-          uint8_t a = (f.bits[g.off + (n >> 1)] >> ((n & 1) ? 0 : 4)) & 15;
-          if (!a) continue;
-          int px = x + g.xo + i;
-          if (px < 0 || px >= LCD_WIDTH) continue;
-          uint16_t &dst = fb[(size_t)py * LCD_WIDTH + px];
-          if (a == 15) dst = textcolor;
-          else {
-            uint16_t bg = dst;
-            int r = (bg >> 11) + (fr - (bg >> 11)) * a / 15;
-            int gg = ((bg >> 5) & 63) + (fg - ((bg >> 5) & 63)) * a / 15;
-            int b = (bg & 31) + (fb_ - (bg & 31)) * a / 15;
-            dst = (uint16_t)((r << 11) | (gg << 5) | b);
-          }
-        }
-      }
-      x += g.adv;
+    const char *p = (const char *)text, *end = p + len;
+    while (p < end) {
+      const UiGlyph *g; const uint8_t *bits;
+      if (!findGlyph(f, bidi::decodeUtf8(p, end), g, bits)) continue;
+      drawGlyph(*g, bits, x, baseY);
+      x += g->adv;
     }
     cursor_x += monoW;
-    return len;
+    return written;
+  }
+
+private:
+  void drawGlyph(const UiGlyph &g, const uint8_t *bits, int x, int baseY) {
+    uint16_t *fb = getFramebuffer();
+    const int fr = textcolor >> 11, fg = (textcolor >> 5) & 63, fb_ = textcolor & 31;
+    for (int j = 0; j < g.h; j++) {
+      int py = baseY + g.yo + j;
+      if (py < 0 || py >= LCD_HEIGHT) continue;
+      for (int i = 0; i < g.w; i++) {
+        int n = j * g.w + i;
+        uint8_t a = (bits[g.off + (n >> 1)] >> ((n & 1) ? 0 : 4)) & 15;
+        if (!a) continue;
+        int px = x + g.xo + i;
+        if (px < 0 || px >= LCD_WIDTH) continue;
+        uint16_t &dst = fb[(size_t)py * LCD_WIDTH + px];
+        if (a == 15) dst = textcolor;
+        else {
+          uint16_t bg = dst;
+          int r = (bg >> 11) + (fr - (bg >> 11)) * a / 15;
+          int gg = ((bg >> 5) & 63) + (fg - ((bg >> 5) & 63)) * a / 15;
+          int b = (bg & 31) + (fb_ - (bg & 31)) * a / 15;
+          dst = (uint16_t)((r << 11) | (gg << 5) | b);
+        }
+      }
+    }
   }
 };
 
@@ -131,6 +195,22 @@ Arduino_CO5300 *panel = new Arduino_CO5300(
   bus, LCD_RESET, 0 /*rotation*/, LCD_WIDTH, LCD_HEIGHT, 6, 0, 0, 0);
 // Framebuffer completo en PSRAM: dibujamos todo y hacemos flush() (sin parpadeo)
 Arduino_Canvas *gfx = new UiCanvas(LCD_WIDTH, LCD_HEIGHT, panel);
+
+// A label the layout starts at x: in a right-to-left language it ends at xEnd
+// instead, where Hebrew text belongs. Sets the text size; ASCII text at size 1
+// is the 5x7 font and keeps x.
+static void printStartAligned(int x, int xEnd, int y, uint8_t size, const char *s) {
+  assert(s && xEnd >= x && size >= 1);
+  gfx->setTextSize(size);
+  if (!LANG_IS_RTL(gLang)) { gfx->setCursor(x, y); gfx->print(s); return; }
+  static const UiFont *const BY_SIZE[] = { &UIF_MICRO, &UIF_MICRO, &UIF_SMALL, &UIF_MID, &UIF_BIG, &UIF_HUGE };
+  const UiFont &f = *BY_SIZE[size < 5 ? size : 5];
+  const size_t len = strlen(s);
+  const int monoW = (int)len * 6 * size;
+  const int propW = UiCanvas::measureUi(f, (const uint8_t *)s, len);
+  gfx->setCursor(xEnd - propW - (monoW - propW) / 2, y);
+  gfx->print(s);
+}
 
 TouchDrvCST92xx touch;
 Pet pet;
@@ -1519,7 +1599,7 @@ void loop() {
       PartyMon ended = pet.endedMon;
       if (clearHandover()) {
         snprintf(partyBannerName, sizeof(partyBannerName), "%s",
-                 ended.nick[0] ? ended.nick : DEX_TBL[ended.dex].name);
+                 ended.nick[0] ? ended.nick : dexName(DEX_TBL[ended.dex]));
         partyBannerUntil = deadlineIn(3500);
         sfxPlay(SFX_MEDAL);
       }
@@ -2351,7 +2431,7 @@ void renderMonSheet(const PartyMon &m, bool fromBox) {
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   char head[36];
   snprintf(head, sizeof(head), "%s%s Lv.%u", m.shiny ? "*" : "",
-           m.nick[0] ? m.nick : d.name, (unsigned)m.level);
+           m.nick[0] ? m.nick : dexName(d), (unsigned)m.level);
   gfx->setTextColor(d.accent);
   gfx->setTextSize(2);
   gfx->setCursor(CX - (int)strlen(head) * 6, 40);
@@ -2422,7 +2502,7 @@ void renderMonSheet(const PartyMon &m, bool fromBox) {
   // a farewell, it does not join anything, and there is no undo.
   if (releaseConfirm) {
     char q[40];
-    snprintf(q, sizeof(q), T(S_RELEASE_FMT), m.nick[0] ? m.nick : d.name);
+    snprintf(q, sizeof(q), T(S_RELEASE_FMT), m.nick[0] ? m.nick : dexName(d));
     drawConfirmPanel(q, T(S_RELEASE_GONE), nullptr, UI_BAR_BAD,
                      T(S_RELEASE_BTN), UI_BAR_BAD, UI_WHITE,
                      T(S_NO), UI_TRACK, UI_INK);
@@ -2707,7 +2787,7 @@ void partyTap(int16_t x, int16_t y) {
     const PartyMon ended = pet.endedMon;
     if (!clearHandover()) { sfxPlay(SFX_DENY); return; }
     snprintf(partyBannerName, sizeof(partyBannerName), "%s",
-             ended.nick[0] ? ended.nick : DEX_TBL[ended.dex].name);
+             ended.nick[0] ? ended.nick : dexName(DEX_TBL[ended.dex]));
     partyBannerUntil = deadlineIn(3500);
     partyPick = false;
     partyOpen = false;
@@ -4753,7 +4833,7 @@ void renderStarterSelect() {
     gfx->setTextColor(UI_INK);
     gfx->setTextSize(3);
     gfx->setCursor(178, ry + 24);
-    gfx->print(de.name);
+    gfx->print(dexName(de));
   }
   {
     const char *rl = T(S_STARTER_RANDOM);
@@ -4990,8 +5070,11 @@ void uiDrawTileDots() {
   uint16_t ink = uiChromeInk();
   if (t == TILE_PET) {
     char left[28], right[24];
-    snprintf(left, sizeof(left), "< %s", T(S_PARTY));
-    snprintf(right, sizeof(right), "%s >", T(S_EXPLORE));
+    // The arrows point at the pages. bidi.h mirrors them in right-to-left
+    // text, so Hebrew writes them the other way round to point the same way.
+    const bool rtl = LANG_IS_RTL(gLang);
+    snprintf(left, sizeof(left), rtl ? "%s >" : "< %s", T(S_PARTY));
+    snprintf(right, sizeof(right), rtl ? "< %s" : "%s >", T(S_EXPLORE));
     const size_t lLen = strlen(left), rLen = strlen(right);
     const int lMono = (int)lLen * 12, rMono = (int)rLen * 12;
     const int lW = UiCanvas::measureUi(UIF_SMALL, (const uint8_t *)left, lLen);
@@ -5078,7 +5161,7 @@ void renderExplore() {
   gfx->print(T(S_EXPLORE));
 
   drawMap(SPR_ICON_PLAY, 16, CX - 40, 88, 5, false);
-  const char *region = REGIONS[currentExploreRegion()].name;
+  const char *region = regionLabel(REGIONS[currentExploreRegion()].name);
   gfx->fillRoundRect(EXPLORE_REGION_X, EXPLORE_REGION_Y, EXPLORE_REGION_W,
                      EXPLORE_REGION_H, 16, UI_BG_DAY);
   gfx->drawRoundRect(EXPLORE_REGION_X, EXPLORE_REGION_Y, EXPLORE_REGION_W,
@@ -5089,10 +5172,10 @@ void renderExplore() {
   gfx->print("<");
   gfx->setCursor(EXPLORE_REGION_X + EXPLORE_REGION_W - 56, EXPLORE_REGION_Y + 29);
   gfx->print(">");
-  gfx->setTextSize(strlen(region) <= 10 ? 3 : 2);
-  int regionCharHalf = strlen(region) <= 10 ? 9 : 6;
+  gfx->setTextSize(textChars(region) <= 10 ? 3 : 2);
+  int regionCharHalf = textChars(region) <= 10 ? 9 : 6;
   gfx->setCursor(CX - (int)strlen(region) * regionCharHalf,
-                 EXPLORE_REGION_Y + (strlen(region) <= 10 ? 29 : 35));
+                 EXPLORE_REGION_Y + (textChars(region) <= 10 ? 29 : 35));
   gfx->print(region);
 
   const char *dif = T(exploreHard ? S_HARD : S_EASY);
@@ -5293,7 +5376,7 @@ void render() {
     const char *msg = (pet.ceremony == CER_FAREWELL) ? T(S_FAREWELL)
                       : (pet.ceremony == CER_RUNAWAY) ? T(S_RUNAWAY)
                                                       : T(S_GOODBYE);
-    drawHeader(d.name, d.accent, msg);
+    drawHeader(dexName(d), d.accent, msg);
     drawCeremony();
     gfx->flush();
     return;
@@ -5331,7 +5414,7 @@ void render() {
   } else {
     const DexEntry &d = DEX_TBL[pet.speciesId];
     char name[28];
-    const char *base = pet.nick[0] ? pet.nick : d.name;
+    const char *base = pet.nick[0] ? pet.nick : dexName(d);
     snprintf(name, sizeof(name), T(S_NAME_FMT), pet.shiny ? "*" : "", base, pet.level());
     drawHeader(name, gNight ? UI_INK_NIGHT : d.accent, statusMsg());
     drawStreakBadge();
@@ -5379,7 +5462,7 @@ void render() {
       gfx->fillRoundRect(94, 168, 278, 152, 16, UI_WHITE);
       gfx->drawRoundRect(94, 168, 278, 152, 16, UI_INK);
       char q[28];
-      snprintf(q, sizeof(q), T(S_RELEASE_FMT), DEX_TBL[pet.speciesId].name);
+      snprintf(q, sizeof(q), T(S_RELEASE_FMT), dexName(DEX_TBL[pet.speciesId]));
       gfx->setTextColor(UI_INK);
       gfx->setTextSize(2);
       gfx->setCursor(CX - strlen(q) * 6, 196);
@@ -5765,9 +5848,7 @@ void renderGame() {
 void drawCardStat(int y, const char *label, uint16_t val, uint16_t maxBar,
                   uint16_t color, uint8_t iv) {
   gfx->setTextColor(UI_INK);
-  gfx->setTextSize(2);
-  gfx->setCursor(70, y);
-  gfx->print(label);
+  printStartAligned(70, 126, y, 2, label);
   // The bar used to start at 112, which leaves 42px for a label drawn at size 2
   // -- three characters. BOND (EN), LIEN (FR) and LACO (PT) are four, so the
   // label ran under the bar. 132 fits five, with the bar narrowed to keep the
@@ -5895,7 +5976,7 @@ int uiTrainPanelHalfW() { return TRAIN_W / 2; }
 int uiQuizOpts() { return QUIZ_OPTS; }
 int uiQuizOptH() { return QUIZ_OPT_H; }
 
-static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT", "NL" };
+static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT", "NL", "HE" };
 
 // Page 1: the clock.
 static void renderClockTime() {
@@ -6132,8 +6213,19 @@ void renderGameOptions() {
     gfx->setTextColor(gEggPreferNew ? UI_BG_DAY : UI_INK);
     gfx->setTextSize(2);
     const int ty = GAME_EGG_Y + GAME_EGG_H / 2 - 8;
-    const int lw = (int)strlen(lbl) * 12, yw = (int)strlen(yn) * 12;
-    if (lw + yw + 36 <= rw) {
+    const size_t ll = strlen(lbl), yl = strlen(yn);
+    const int lw = (int)ll * 12, yw = (int)yl * 12;
+    // Hebrew takes two bytes a letter, so it is measured by what is drawn
+    const int lwHe = UiCanvas::measureUi(UIF_SMALL, (const uint8_t *)lbl, ll);
+    const int ywHe = UiCanvas::measureUi(UIF_SMALL, (const uint8_t *)yn, yl);
+    if (LANG_IS_RTL(gLang) && lwHe + ywHe + 36 <= rw) {
+      // label at the right (where Hebrew starts), the answer at the left; each
+      // print centres its text in a strlen() * 12 box, hence the offsets
+      gfx->setCursor(rx + rw - 14 - lwHe - (lw - lwHe) / 2, ty);
+      gfx->print(lbl);
+      gfx->setCursor(rx + 14 - (yw - ywHe) / 2, ty);
+      gfx->print(yn);
+    } else if (!LANG_IS_RTL(gLang) && lw + yw + 36 <= rw) {
       gfx->setCursor(rx + 14, ty);
       gfx->print(lbl);
       gfx->setCursor(rx + rw - 14 - yw, ty);
@@ -6459,7 +6551,7 @@ void drawMedalBadge(int x, int y, int i) {
 // pagina 0: perfil (retrato grande, identidad, racha, vinculo, baya)
 void renderCardProfile() {
   const DexEntry &d = DEX_TBL[pet.speciesId];
-  const char *nm = pet.nick[0] ? pet.nick : d.name;
+  const char *nm = pet.nick[0] ? pet.nick : dexName(d);
   char head[26];
   snprintf(head, sizeof(head), T(S_NAME_FMT), pet.shiny ? "*" : "", nm, pet.level());
   gfx->setTextColor(d.accent);
@@ -6473,8 +6565,8 @@ void renderCardProfile() {
   if (pet.nick[0]) {  // especie real bajo el apodo
     gfx->setTextColor(UI_INK_SOFT);
     gfx->setTextSize(2);
-    gfx->setCursor(CX - (strlen(d.name) + 2) * 6, 64);
-    gfx->printf("(%s)", d.name);
+    gfx->setCursor(CX - (strlen(dexName(d)) + 2) * 6, 64);
+    gfx->printf("(%s)", dexName(d));
   }
 
   // retrato grande animado
@@ -6576,9 +6668,7 @@ void drawMoveRow(int y, uint8_t mv, bool highlight, int16_t dex) {
   const MoveEntry &m = MOVE_TBL[mv];
   const char *name = moveName(mv);
   gfx->setTextColor(UI_INK);
-  gfx->setTextSize(2);
-  gfx->setCursor(82, y + 8);
-  gfx->print(name);
+  printStartAligned(82, 384, y + 8, 2, name);
   // There is no per-type palette (DexEntry.accent is per species), and inventing
   // one by hand would duplicate what gen_dex.py generates. Colouring same-type
   // moves in the species accent is more useful anyway: STAB is a 1.5x damage
@@ -6717,8 +6807,8 @@ void renderEvoPick() {
     const uint16_t text = luminance > 1400 ? UI_INK : UI_WHITE;
     gfx->setTextColor(text);
     gfx->setTextSize(2);
-    gfx->setCursor(CX - (int)strlen(entry.name) * 6, y + (h - 16) / 2);
-    gfx->print(entry.name);
+    gfx->setCursor(CX - (int)strlen(dexName(entry)) * 6, y + (h - 16) / 2);
+    gfx->print(dexName(entry));
     if (!pet.isRegistered(options[index])) gfx->fillCircle(x + 22, y + h / 2, 6, text);
   }
   gfx->setTextColor(UI_INK_SOFT);
@@ -7128,7 +7218,7 @@ static void wildGrantDrops() {
     ItemKey k = bag.grantWeightedDrop((uint32_t)random(0x7fffffff), wildDrops, wildDropN);
     if (!k) break;
     wildDrops[wildDropN++] = k;
-    btlSay(T(S_FOUND_ITEM), itemEntry(k).name);
+    btlSay(T(S_FOUND_ITEM), itemName(itemEntry(k)));
   }
 }
 
@@ -7172,7 +7262,7 @@ static void btlThrowBall(ItemKey k) {
   }
   if (!bag.consume(k)) { sfxPlay(SFX_DENY); return; }
   btlMenu = 0;
-  btlSay(T(S_THREW), itemEntry(k).name);
+  btlSay(T(S_THREW), itemName(itemEntry(k)));
   uint8_t chance = wildCaptureChance(DEX_TBL[btlFoe.dex].rarity, btlFoe.hp,
                                      btlFoe.maxHp, btlFoe.ailment != AIL_NONE,
                                      itemEntry(k).param);
@@ -7216,7 +7306,7 @@ static void btlUseItem(ItemKey k) {
   }
   btlMenu = 0;
   sfxPlay(SFX_TAP);
-  btlSay(T(S_ITEM_USED), e.name);
+  btlSay(T(S_ITEM_USED), itemName(e));
   btlResolve(0);   // using an item costs the turn, as it does in the real games
 }
 
@@ -7522,7 +7612,7 @@ void renderWin() {
     gfx->print(T(S_WIN_MAXED));
   }
   if (btlWinItem != ITEM_NONE) {
-    snprintf(l, sizeof(l), T(S_FOUND_ITEM), itemEntry(btlWinItem).name);
+    snprintf(l, sizeof(l), T(S_FOUND_ITEM), itemName(itemEntry(btlWinItem)));
     gfx->setTextColor(UI_TEXT_WARN);
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(l) * 6, 350);
@@ -7632,9 +7722,7 @@ void renderBattle() {
       gfx->fillRoundRect(x, y, BTL_CELL_W, BTL_CELL_H, 10, live ? UI_BG_DAY : UI_TRACK);
       gfx->drawRoundRect(x, y, BTL_CELL_W, BTL_CELL_H, 10, live ? UI_INK : 0x8410);
       gfx->setTextColor(live ? UI_INK : 0x8410);
-      gfx->setTextSize(strlen(itemEntry(k).name) <= 11 ? 2 : 1);
-      gfx->setCursor(x + 10, y + 8);
-      gfx->print(itemEntry(k).name);
+      printStartAligned(x + 10, x + BTL_CELL_W - 10, y + 8, textChars(itemName(itemEntry(k))) <= 11 ? 2 : 1, itemName(itemEntry(k)));
       gfx->setTextSize(1);
       char cnt[8];
       snprintf(cnt, sizeof(cnt), "x%u", bag.count(k));
@@ -7658,9 +7746,7 @@ void renderBattle() {
       gfx->fillRoundRect(x, y, BTL_CELL_W, BTL_CELL_H, 10, usable ? UI_BG_DAY : UI_TRACK);
       gfx->drawRoundRect(x, y, BTL_CELL_W, BTL_CELL_H, 10, usable ? UI_INK : 0x8410);
       gfx->setTextColor(usable ? UI_INK : 0x8410);
-      gfx->setTextSize(strlen(m.name) <= 11 ? 2 : 1);
-      gfx->setCursor(x + 10, y + 8);
-      gfx->print(m.name);
+      printStartAligned(x + 10, x + BTL_CELL_W - 10, y + 8, textChars(m.name) <= 11 ? 2 : 1, m.name);
       gfx->setTextSize(1);
       char hp[20];
       snprintf(hp, sizeof(hp), "%u/%u", m.hp, m.maxHp);
@@ -7677,9 +7763,7 @@ void renderBattle() {
       if (!mv) continue;
       const char *name = moveName(mv);
       gfx->setTextColor(UI_INK);
-      gfx->setTextSize(strlen(name) <= 11 ? 2 : 1);
-      gfx->setCursor(x + 10, y + 7);
-      gfx->print(name);
+      printStartAligned(x + 10, x + BTL_CELL_W - 10, y + 7, textChars(name) <= 11 ? 2 : 1, name);
       // Same chip as the move list: in a fight the type IS the decision, and
       // grey 6px text was the least visible thing on the busiest screen.
       int cw = drawTypeChip(x + 10, y + 34, MOVE_TBL[mv].type);
@@ -7949,7 +8033,7 @@ static void renderPlayerBadges() {
   // Pages 1 and 2 are the other regions' ladders: name them, and drop the
   // avatar so the badges have the room. Only page 0 is "you".
   if (playerBadgeRegion != 0) {
-    const char *rn = TRAINER_SETS[playerBadgeRegion].region;
+    const char *rn = regionLabel(TRAINER_SETS[playerBadgeRegion].region);
     gfx->setTextColor(UI_INK);
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(rn) * 6, 120);
@@ -8569,11 +8653,11 @@ static void drawPickCell(uint8_t n, int x, int y, uint8_t capLvl) {
   int16_t dex; uint16_t lvl; const char *nm; bool shiny;
   if (n == 0) {
     dex = pet.speciesId; lvl = pet.level(); shiny = pet.shiny;
-    nm = pet.nick[0] ? pet.nick : DEX_TBL[dex].name;
+    nm = pet.nick[0] ? pet.nick : dexName(DEX_TBL[dex]);
   } else {
     const PartyMon &m = party.slots[n - 1];
     dex = m.dex; lvl = m.level; shiny = m.shiny;
-    nm = m.nick[0] ? m.nick : DEX_TBL[dex].name;
+    nm = m.nick[0] ? m.nick : dexName(DEX_TBL[dex]);
   }
   if (capLvl && lvl > capLvl) lvl = capLvl;   // show the level it will FIGHT at
   gfx->fillRoundRect(x, y, PICK_CELL_W, PICK_CELL_H, 10, on ? UI_BG_DAY : UI_TRACK);
@@ -8863,7 +8947,7 @@ void renderGyms() {
   // The ladder's own region in the title, since a vertical swipe moves between
   // three of them and "GYMS" alone would not say which you are looking at.
   char title[28];
-  snprintf(title, sizeof(title), "%s %s", TRAINER_SETS[gymRegion % GYM_REGIONS].region,
+  snprintf(title, sizeof(title), "%s %s", regionLabel(TRAINER_SETS[gymRegion % GYM_REGIONS].region),
            T(S_GYMS));
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
@@ -9098,11 +9182,9 @@ static void renderRegionPick(uint8_t mode) {
     bool open = regionAvailable(i);
     gfx->fillRoundRect(RPICK_X, y, RPICK_W, RPICK_H, 12, open ? UI_WHITE : UI_BG_DAY);
     gfx->drawRoundRect(RPICK_X, y, RPICK_W, RPICK_H, 12, open ? UI_INK : UI_TRACK);
-    const char *nm = forGyms ? TRAINER_SETS[i].region : REGIONS[i].name;
+    const char *nm = forGyms ? regionLabel(TRAINER_SETS[i].region) : regionLabel(REGIONS[i].name);
     gfx->setTextColor(open ? UI_INK : UI_TRACK);
-    gfx->setTextSize(3);
-    gfx->setCursor(RPICK_X + 18, y + 12);
-    gfx->print(nm);
+    printStartAligned(RPICK_X + 18, RPICK_X + RPICK_W - 18, y + 12, 3, nm);
     // At first boot there is no subtitle: naming the starter here would give
     // away the next screen, and the counts the other two modes show would all
     // read zero on a new save anyway.
@@ -9193,7 +9275,7 @@ void renderLearn() {
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   uint8_t mv = pet.learnOffer();
   char head[40];
-  const char *nm = pet.nick[0] ? pet.nick : DEX_TBL[pet.speciesId].name;
+  const char *nm = pet.nick[0] ? pet.nick : dexName(DEX_TBL[pet.speciesId]);
   snprintf(head, sizeof(head), T(S_LEARN_Q), nm);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(1);
@@ -9201,7 +9283,7 @@ void renderLearn() {
   gfx->print(head);
   gfx->setTextColor(DEX_TBL[pet.speciesId].accent);
   const char *move = moveName(mv);
-  int moveSize = strlen(move) <= 17 ? 3 : 2;
+  int moveSize = textChars(move) <= 17 ? 3 : 2;
   gfx->setTextSize(moveSize);
   gfx->setCursor(CX - (int)strlen(move) * moveSize * 3, moveSize == 3 ? 66 : 72);
   gfx->print(move);
@@ -9738,7 +9820,7 @@ void renderBag() {
     gfx->setTextColor(usable ? UI_INK : 0x8410);
     gfx->setTextSize(2);
     gfx->setCursor(92, y + 17);
-    gfx->print(itemEntry(k).name);
+    gfx->print(itemName(itemEntry(k)));
     char cnt[8];
     snprintf(cnt, sizeof(cnt), "x%u", bag.count(k));
     gfx->setCursor(374 - (int)strlen(cnt) * 12, y + 17);
@@ -9782,7 +9864,7 @@ void bagTap(int16_t x, int16_t y) {
     if (!bagUseOnPet(k)) { sfxPlay(SFX_DENY); bagSay("%s", T(S_ITEM_NOUSE)); return; }
     bag.consume(k);
     sfxPlay(SFX_TAP);
-    bagSay(T(S_ITEM_USED), itemEntry(k).name);
+    bagSay(T(S_ITEM_USED), itemName(itemEntry(k)));
     return;
   }
   if (y > 380) bagOpen = false;   // only the bottom BACK band, not a missed row (#24)
@@ -9864,7 +9946,7 @@ bool startWildBattle(uint8_t region, bool hard) {
   btlLungeUntil[0] = btlLungeUntil[1] = 0;
   btlHitUntil[0] = btlHitUntil[1] = 0;
   battleOpen = true;
-  btlSay(T(S_WILD_MET), DEX_TBL[dex].name);
+  btlSay(T(S_WILD_MET), dexName(DEX_TBL[dex]));
   return true;
 }
 
@@ -9923,9 +10005,7 @@ void renderTrain() {
     gfx->fillRoundRect(TRAIN_X + 18, y, TRAIN_W - 36, TRAIN_ROW_H, 12, UI_BG_DAY);
     gfx->drawRoundRect(TRAIN_X + 18, y, TRAIN_W - 36, TRAIN_ROW_H, 12, UI_INK);
     gfx->setTextColor(UI_INK);
-    gfx->setTextSize(2);
-    gfx->setCursor(TRAIN_X + 32, y + 8);
-    gfx->print(lbl[i]);
+    printStartAligned(TRAIN_X + 32, TRAIN_X + TRAIN_W - 32, y + 8, 2, lbl[i]);
 
     // The MEMORY row has no bar, because it trains no stat -- it pays in joy and
     // bond. Drawing a progress bar for it would promise a ceiling to fill, and
@@ -9934,9 +10014,7 @@ void renderTrain() {
       char r[22];
       snprintf(r, sizeof(r), T(S_REC_FMT), pet.quizHi);
       gfx->setTextColor(UI_INK_SOFT);
-      gfx->setTextSize(1);
-      gfx->setCursor(TRAIN_X + 32, y + 30);
-      gfx->print(r);
+      printStartAligned(TRAIN_X + 32, TRAIN_X + TRAIN_W - 32, y + 30, 1, r);
       continue;
     }
     uint8_t pct = trainPct(cur[i], cap[i]);
@@ -10063,7 +10141,7 @@ void renderBox() {
     const PartyMon &p = party.slots[boxSwapFrom - 1];
     char sub[40];
     snprintf(sub, sizeof(sub), T(S_BOX_SWAP),
-             p.empty() ? "-" : (p.nick[0] ? p.nick : DEX_TBL[p.dex].name));
+             p.empty() ? "-" : (p.nick[0] ? p.nick : dexName(DEX_TBL[p.dex])));
     gfx->setTextColor(UI_INK);
     gfx->setTextSize(1);
     gfx->setCursor(CX - (int)strlen(sub) * 3, PSLOT_PROMPT_Y);
@@ -10208,7 +10286,7 @@ void drawPartySlot(int i, const PartyMon &m) {
   const uint8_t *th = thumbs.get(m.dex);
   if (th) drawThumb(th, cx - 24, cy - 44, 1, false);
   const DexEntry &d = DEX_TBL[m.dex];
-  const char *nm = m.nick[0] ? m.nick : d.name;
+  const char *nm = m.nick[0] ? m.nick : dexName(d);
   gfx->setTextColor(d.accent);
   gfx->setTextSize(1);
   gfx->setCursor(cx - (int)strlen(nm) * 3, cy + 8);
@@ -10265,7 +10343,7 @@ void renderParty() {
     const PartyMon &b = party.box[boxSel - 1];
     char sw[44];
     snprintf(sw, sizeof(sw), T(S_BOX_SWAP),
-             b.nick[0] ? b.nick : DEX_TBL[b.dex].name);
+             b.nick[0] ? b.nick : dexName(DEX_TBL[b.dex]));
     gfx->setTextColor(UI_INK);
     gfx->setTextSize(1);
     gfx->setCursor(CX - (int)strlen(sw) * 3, PSLOT_PROMPT_Y);
@@ -10479,7 +10557,7 @@ void renderGallery() {
     bool sh = reg && pet.inDex(gvWhich(), true, galleryDetail);
     char head[24];
     snprintf(head, sizeof(head), "N.%03d %s%s", galleryDetail,
-             sh ? "*" : "", reg ? d.name : "???");
+             sh ? "*" : "", reg ? dexName(d) : "???");
     gfx->setTextColor(reg ? d.accent : UI_INK);
     int glen = strlen(head);
     int gts = (glen <= 13) ? 3 : 2;  // auto-encoge nombres largos (no caben a t3)
@@ -10510,7 +10588,7 @@ void renderGallery() {
   // the region's own name and its own tally for the active Pokedex view
   char head[32];
   const RegionInfo &grg = REGIONS[galleryRegion % GAL_REGIONS];
-  snprintf(head, sizeof(head), "%s %u/%u", grg.name,
+  snprintf(head, sizeof(head), "%s %u/%u", regionLabel(grg.name),
            pet.dexCountIn(gvWhich(), gvShiny(), grg.lo, grg.hi), (unsigned)GAL_SPAN);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(3);
@@ -10822,7 +10900,7 @@ void drawFarewellButton() {
   gfx->fillRoundRect(x, y, w, h, 16, UI_BAR_WARN);
   gfx->drawRoundRect(x, y, w, h, 16, UI_INK);
   char buf[52];
-  const char *nm = pet.nick[0] ? pet.nick : DEX_TBL[pet.speciesId].name;
+  const char *nm = pet.nick[0] ? pet.nick : dexName(DEX_TBL[pet.speciesId]);
   snprintf(buf, sizeof(buf), T(S_FAREWELL_BTN), nm);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
@@ -10839,7 +10917,7 @@ void drawRunawayButton() {
   gfx->fillRoundRect(x, y, w, h, 16, C565(0x3a, 0x44, 0x5a));
   gfx->drawRoundRect(x, y, w, h, 16, C565(0x70, 0x80, 0x98));
   char buf[52];
-  const char *nm = pet.nick[0] ? pet.nick : DEX_TBL[pet.speciesId].name;
+  const char *nm = pet.nick[0] ? pet.nick : dexName(DEX_TBL[pet.speciesId]);
   snprintf(buf, sizeof(buf), T(S_RUNAWAY_BTN), nm);
   gfx->setTextColor(C565(0xc8, 0xd2, 0xe0));
   gfx->setTextSize(2);
@@ -11368,7 +11446,7 @@ const char *statusMsg() {
   if (gStepCounterEnabled && pet.stepToast()) {
     static char stepBuf[40];
     if (pet.stepToastItem != ITEM_NONE && deadlineLeft(pet.stepToastUntil) <= 3000)
-      snprintf(stepBuf, sizeof(stepBuf), T(S_FOUND_ITEM), itemEntry(pet.stepToastItem).name);
+      snprintf(stepBuf, sizeof(stepBuf), T(S_FOUND_ITEM), itemName(itemEntry(pet.stepToastItem)));
     else
       snprintf(stepBuf, sizeof(stepBuf), T(S_STEP_GOAL_FMT), pet.stepToastSteps);
     return stepBuf;
