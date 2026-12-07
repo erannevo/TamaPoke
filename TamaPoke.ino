@@ -109,8 +109,15 @@ public:
     return true;
   }
 
+  // The next print steps its UI font down until it is at most px wide (it
+  // still never goes below the smallest size). For text inside a shape the
+  // box arithmetic does not know about, such as a party circle.
+  static void fitNextPrint(int px) { assert(px > 0); nextMaxW = px; }
+
   size_t write(const uint8_t *buf, size_t len) override {
     if (!buf || !len) return 0;
+    const int capW = nextMaxW;
+    nextMaxW = 0;
     const size_t written = len;
     bool ascii;
     // Stay on the 5x7 bitmap path for size-1 ASCII micro-labels and for text
@@ -146,6 +153,7 @@ public:
     int maxChord = (abs(dy) < 228) ? (int)(2.0f * sqrtf((float)(228 * 228 - dy * dy))) - 16 : 440;
     int maxW = (len >= 11) ? (monoW + 18) : (monoW + 32);
     if (maxW > maxChord) maxW = maxChord;
+    if (capW > 0 && maxW > capW) maxW = capW;
     while (idx > lowest && measureUi(*LADDER[idx], text, len) > maxW) idx--;
     const UiFont &f = *LADDER[idx];
     const int propW = measureUi(f, text, len);
@@ -163,6 +171,8 @@ public:
   }
 
 private:
+  static inline int nextMaxW = 0;
+
   void drawGlyph(const UiGlyph &g, const uint8_t *bits, int x, int baseY) {
     uint16_t *fb = getFramebuffer();
     const int fr = textcolor >> 11, fg = (textcolor >> 5) & 63, fb_ = textcolor & 31;
@@ -659,6 +669,10 @@ static bool rpickSwipe(int dir);              // true if it handled the gesture
 // is exactly the fault that change fixes.
 int regionPickTap(int16_t x, int16_t y, uint8_t mode);
 static void drawEggRegion();          // defined with the egg screen helpers
+// The egg screen bottom, top to bottom: Pokedex count, the region hint, the
+// region pill, then the PARTY/EXPLORE labels (uiDrawTileDots, y 408). The hint
+// used to sit UNDER the pill, right on top of those labels.
+#define EGG_DEX_Y 330
 static int eggRegionTap(int16_t x, int16_t y);
 static void drawBtlBack();
 static void btlLinkPoll();   // defined with the battle code, called from render()
@@ -5403,7 +5417,7 @@ void render() {
     gfx->fillRect(0, 312, 466, 154, gNight ? UI_BG_NIGHT : UI_BG_DAY);
     gfx->setTextColor(inkColor());
     gfx->setTextSize(2);
-    gfx->setCursor(CX - strlen(reg) * 6, 344);
+    gfx->setCursor(CX - strlen(reg) * 6, EGG_DEX_Y);
     gfx->print(reg);
 
     // Which generation this egg comes from. It lives HERE rather than in the
@@ -8231,7 +8245,9 @@ static void renderPlayerGoals() {
     // A tick or an empty box, so the state does not rest on colour alone -- the
     // filled green and the grey track are close in luminance and this screen has
     // to read for somebody who cannot tell them apart.
-    const int bx = rx + 14, by = ry + GOAL_ROW_H / 2;
+    // Hebrew mirrors the row: the tick on the right, the text ending beside it
+    const bool rtl = LANG_IS_RTL(gLang);
+    const int bx = rtl ? rx + half * 2 - 14 - 16 : rx + 14, by = ry + GOAL_ROW_H / 2;
     if (met) {
       gfx->fillCircle(bx + 8, by, 9, UI_BG_DAY);
       gfx->drawLine(bx + 4, by, bx + 7, by + 4, UI_INK);
@@ -8243,9 +8259,13 @@ static void renderPlayerGoals() {
     }
     const char *l = T(GOALS[i].label);
     gfx->setTextColor(met ? UI_BG_DAY : UI_INK);
-    gfx->setTextSize(2);
-    gfx->setCursor(bx + 30, by - 8);
-    gfx->print(l);
+    if (rtl) {
+      printStartAligned(rx + 14, bx - 8, by - 8, 2, l);
+    } else {
+      gfx->setTextSize(2);
+      gfx->setCursor(bx + 30, by - 8);
+      gfx->print(l);
+    }
   }
 }
 
@@ -9033,7 +9053,7 @@ void renderGyms() {
 // the egg to that region's creature, keeping the rarity it was granted and
 // remembering each region's answer so flipping back and forth is not a re-roll.
 #define EGGREG_X 133
-#define EGGREG_Y 374
+#define EGGREG_Y 366
 #define EGGREG_W 200
 #define EGGREG_H 34
 // The hit area is BIGGER than the pill, like the BOX button and the battle
@@ -9059,7 +9079,7 @@ static void drawEggRegion() {
   gfx->print(l);
   gfx->setTextColor(UI_INK_SOFT);
   gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(T(S_EGG_REGION)) * 3, EGGREG_Y + EGGREG_H + 6);
+  gfx->setCursor(CX - (int)strlen(T(S_EGG_REGION)) * 3, EGGREG_Y - 13);
   gfx->print(T(S_EGG_REGION));
 }
 
@@ -10310,15 +10330,25 @@ void drawPartySlot(int i, const PartyMon &m) {
   gfx->setCursor(cx - (int)strlen(nm) * 3, cy + 8);
   gfx->print(nm);
   if (m.shiny) {
+    // beside the drawn name: Hebrew is narrower than its byte count says
+    const bool ascii = textChars(nm) == strlen(nm);
+    const int half = ascii ? (int)strlen(nm) * 3
+                           : UiCanvas::measureUi(UIF_MICRO, (const uint8_t *)nm, strlen(nm)) / 2;
     gfx->setTextColor(UI_BAR_WARN);
-    gfx->setCursor(cx + (int)strlen(nm) * 3 + 3, cy + 8);
+    gfx->setCursor(cx + half + 3, cy + 8);
     gfx->print("*");
   }
-  char lv[12];
+  char lv[16];
   snprintf(lv, sizeof(lv), T(S_LVL_FMT), (unsigned)m.level);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
   gfx->setCursor(cx - (int)strlen(lv) * 6, cy + 20);
+  // Hebrew "רמה 54" is wider than "Lv.54": keep it inside the circle's chord
+  // at the label's lower edge, less the double outline
+  if (LANG_IS_RTL(gLang)) {
+    const int dy = 20 + 16;
+    UiCanvas::fitNextPrint(2 * (int)sqrtf((float)(PSLOT_R * PSLOT_R - dy * dy)) - 8);
+  }
   gfx->print(lv);
 }
 
